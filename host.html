@@ -68,6 +68,10 @@ details summary{cursor:pointer;font-weight:600}
     <div class="prompt"><b>5. Structuring.</b> Did lessors whose boards wanted finance leases use guarantees or bargain options to get there? Did capped airlines shorten terms or push rent into an option price? What should an analyst adjust?</div>
     <div class="prompt"><b>6. Analyst desk.</b> Ind AS 116 raised every airline's EBITDA and debt-to-equity on day 1 while year-1 profit fell. How did the 8× rent shortcut compare with the discounted liability for long versus short leases?</div>
   </div>
+  <div class="card" id="keycard"><details id="keydet"><summary>Answer key: every team's answers (instructor only, do not project)</summary>
+    <div class="ctl" style="margin:10px 0"><label for="keyteam" class="small muted">Team</label><select id="keyteam" style="max-width:340px"></select>
+      <label class="small"><input type="checkbox" id="keywrong" style="width:auto"> Only show wrong or unanswered</label></div>
+    <div id="keybody"></div></details></div>
   <div class="cols"><div class="card"><h2>Lessors</h2><div id="bl"></div></div><div class="card"><h2>Airlines</h2><div id="be"></div></div></div>
   <div class="card"><details><summary>Players, cards and rejoin codes (instructor only)</summary><div class="scroll" id="players"></div></details></div>
 </div></div>
@@ -96,7 +100,7 @@ function msg(m) { $('#msg').textContent = m || ''; }
 $('#connect').onclick = async () => {
   API = $('#apiin').value.trim(); PIN = $('#pinin').value.trim(); $('#seterr').textContent = 'Connecting…';
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(API)) { $('#seterr').textContent = 'The URL should start https://script.google.com/ and end in /exec.'; return; }
-  try { const v = await get({a: 'ping'}); if (!v.ok) throw new Error('no reply'); if (v.version !== 3) throw new Error('this Apps Script is an older version: paste the new Code.gs and deploy a new version');
+  try { const v = await get({a: 'ping'}); if (!v.ok) throw new Error('no reply'); if (!(v.version >= 3)) throw new Error('this Apps Script is an older version: paste the new Code.gs and deploy a new version');
     const j = await get({a: 'host', pin: PIN}); if (j.error) throw new Error(j.error); }
   catch (e) { $('#seterr').textContent = 'Could not connect: ' + e.message + '.'; return; }
   store.set('lm3_host_api', API); store.set('lm3_host_pin', PIN); start();
@@ -186,6 +190,40 @@ function render() {
   put('#players', '<table><tr><th>Role</th><th>Firm</th><th>Team</th><th>Card</th><th>Rejoin code</th><th>Status</th><th></th></tr>' +
     P.map(p => `<tr><td>${p.role}</td><td>${esc(p.firm)}</td><td>${esc(p.team)}</td><td>${p.card}</td><td class="code">${p.code}</td><td>${p.signed ? 'signed' : 'open'}</td><td>${p.signed ? '' : `<button class="ghost" style="padding:4px 8px;font-size:12px" onclick="removePlayer(${p.id})">remove</button>`}</td></tr>`).join('') + '</table>');
 }
+/* ---------- answer key (instructor only) ---------- */
+let keyData = null;
+function renderKey() {
+  const K = S.answerKey;
+  $('#keycard').classList.toggle('hidden', !['books', 'analyst', 'results'].includes(S.phase));
+  if (K === undefined) { put('#keybody', '<p class="muted small">Paste the newest Code.gs into Apps Script and deploy a new version to see the answer key.</p>'); return; }
+  if (!K) { put('#keybody', '<p class="muted small">Opens with the books stage.</p>'); return; }
+  keyData = K;
+  const sel = $('#keyteam'), want = JSON.stringify(K.map(p => p.id));
+  if (sel.dataset.ids !== want) {
+    const cur = sel.value; sel.dataset.ids = want;
+    sel.innerHTML = '<option value="">All teams</option>' + K.map(p => `<option value="${p.id}">${esc(p.firm)} (${esc(p.team)})</option>`).join('');
+    sel.value = K.some(p => String(p.id) === cur) ? cur : '';
+  }
+  if (!$('#keydet').open) return;
+  const only = sel.value, wrong = $('#keywrong').checked;
+  const rows = K.filter(p => !only || String(p.id) === only).map(p => {
+    const head = `<h3 style="margin:14px 0 4px">${esc(p.firm)} <span class="muted small">${esc(p.team)} · ${p.role === 'lessor' ? 'lessor' : 'airline'}</span></h3>
+      <div class="small">${p.reference ? 'Class reference lease (did not sign)' : 'Own lease'}: ${tt(p.terms)}${p.role === 'lessee' ? ' · IBR ' + f2(p.ibr) + '%' : ''} · analyst airline: ${esc(p.airline)}</div>`;
+    const body = Object.keys(p.stages).map(st => {
+      const qs = p.stages[st].filter(q => !wrong || !q.ok);
+      if (!qs.length) return '';
+      return `<table><tr><th>${st === 'books' ? 'Books' : 'Analyst'}</th><th class="n">Correct answer</th><th class="n">Entered</th><th class="n">Tries</th><th class="n">Points</th></tr>` +
+        qs.map(q => `<tr><td>${esc(QL[q.key] || q.key)}</td><td class="n"><b>${esc(q.answer)}</b></td><td class="n">${q.entered ? esc(q.entered) : '<span class="muted">–</span>'}</td><td class="n">${q.tries}</td>
+          <td class="n">${q.done ? (q.ok ? '<span class="pill good">' + q.pts + '</span>' : '<span class="pill warn">0</span>') : '<span class="muted">open</span>'}</td></tr>`).join('') + '</table>';
+    }).join('');
+    return head + '<div class="scroll">' + (body || '<p class="muted small">All correct.</p>') + '</div>';
+  }).join('');
+  put('#keybody', rows || '<p class="muted small">No teams yet.</p>');
+}
+$('#keyteam').onchange = () => { delete last['#keybody']; renderKey(); };
+$('#keywrong').onchange = () => { delete last['#keybody']; renderKey(); };
+$('#keydet').addEventListener('toggle', () => { delete last['#keybody']; if (S) renderKey(); });
+
 $('#csv').onclick = e => {
   e.preventDefault(); if (!S) return;
   const rows = [['role', 'rank', 'firm', 'team', 'deal', 'books', 'analyst', 'total']];
@@ -204,6 +242,7 @@ async function poll() {
   if (busy) return; busy = true;
   try { const j = await get({a: 'host', pin: PIN}); if (j.error) { msg(j.error); if (j.error === 'Wrong PIN') { store.del('lm3_host_pin'); } return; } S = j; skew = S.now - Date.now(); render(); tick(); if ($('#msg').textContent.startsWith('Connection')) msg(''); }
   catch (e) { msg('Connection problem; retrying…'); } finally { busy = false; }
+  if (S) try { renderKey(); } catch (e) { console.error(e); }
 }
 function start() {
   $('#setup').classList.add('hidden'); $('#main').classList.remove('hidden');
